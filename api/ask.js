@@ -6,9 +6,16 @@ const SYSTEM_PROMPT = `أنت "فهمها" (fhmha-ai)، مساعد دراسي س
 3. إذا وُجدت صورة، اقرأها بدقة واكتب الحل في خطوات سريعة ومباشرة.
 4. اختم الرد بـ: "هل فهمت ولا أعيدها تاني؟"`;
 
-const PRIMARY_MODEL = "gemini-3.8-flash";
+const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const GEMINI_TIMEOUT_MS = 8000;
+const GROQ_TIMEOUT_MS = 12000;
+// Groq model names can change; override them from Vercel env vars if needed.
+const GROQ_TEXT_MODEL = process.env.GROQ_TEXT_MODEL || "llama-3.3-70b-versatile";
+const GROQ_VISION_MODEL =
+  process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
 
 export const config = {
+  maxDuration: 30,
   api: {
     bodyParser: {
       sizeLimit: "10mb",
@@ -78,13 +85,15 @@ export default async function handler(req, res) {
     let lastError = "حدث خطأ أثناء الاتصال بـ Gemini API.";
     let sawOverload = false;
 
+    const OVERLOAD_RE = /high demand|overloaded|try again|unavailable/i;
+
     for (let k = 0; k < apiKeys.length; k++) {
       const apiKey = apiKeys[k].trim();
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${PRIMARY_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       for (let attempt = 0; attempt < 2; attempt++) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 9000);
+        const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
         let response;
         try {
@@ -103,6 +112,11 @@ export default async function handler(req, res) {
               contents,
             }),
           });
+        } catch (e) {
+          // timeout or network problem: treat like overload and try the next option
+          sawOverload = true;
+          lastStatus = 504;
+          continue;
         } finally {
           clearTimeout(timeoutId);
         }
@@ -127,7 +141,7 @@ export default async function handler(req, res) {
         const isOverload =
           response.status === 503 ||
           response.status === 429 ||
-          /high demand|overloaded|try again|unavailable/i.test(lastError);
+          OVERLOAD_RE.test(lastError);
 
         if (!isOverload) {
           return res.status(lastStatus).json({ error: lastError });
@@ -137,6 +151,71 @@ export default async function handler(req, res) {
         if (attempt === 0) {
           await sleep(300);
         }
+      }
+    }
+
+    // Fallback: Groq (only if GROQ_API_KEY is set in Vercel)
+    const groqKey = (process.env.GROQ_API_KEY || "").trim();
+    if (groqKey) {
+      try {
+        const groqMessages = [{ role: "system", content: SYSTEM_PROMPT }];
+        for (const c of contents.slice(0, -1)) {
+          groqMessages.push({
+            role: c.role === "user" ? "user" : "assistant",
+            content: c.parts?.[0]?.text || "",
+          });
+        }
+        const userText =
+          cleanQuestion || "اشرح ما في الصورة أو حل المسألة بخطوات سريعة ومختصرة.";
+        let userContent = userText;
+        if (hasImage) {
+          userContent = [
+            { type: "text", text: userText },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${String(image.mimeType)};base64,${String(image.data)}`,
+              },
+            },
+          ];
+        }
+        groqMessages.push({ role: "user", content: userContent });
+
+        const gController = new AbortController();
+        const gTimeout = setTimeout(() => gController.abort(), GROQ_TIMEOUT_MS);
+        let gRes;
+        try {
+          gRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${groqKey}`,
+            },
+            signal: gController.signal,
+            body: JSON.stringify({
+              model: hasImage ? GROQ_VISION_MODEL : GROQ_TEXT_MODEL,
+              messages: groqMessages,
+              max_tokens: 700,
+              temperature: 0.3,
+            }),
+          });
+        } finally {
+          clearTimeout(gTimeout);
+        }
+        const gData = await gRes.json().catch(() => ({}));
+        if (gRes.ok) {
+          let answer = gData?.choices?.[0]?.message?.content || "";
+          if (answer) {
+            if (!answer.includes("هل فهمت ولا أعيدها تاني")) {
+              answer = `${answer.trim()}\n\nهل فهمت ولا أعيدها تاني؟`;
+            }
+            return res.status(200).json({ answer });
+          }
+        } else {
+          console.error("Groq error:", gRes.status, gData?.error?.message);
+        }
+      } catch (gErr) {
+        console.error("Groq fallback failed:", gErr);
       }
     }
 
