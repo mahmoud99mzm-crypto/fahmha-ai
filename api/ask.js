@@ -10,9 +10,9 @@ const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const GEMINI_TIMEOUT_MS = 8000;
 const GROQ_TIMEOUT_MS = 12000;
 // Groq model names can change; override them from Vercel env vars if needed.
-const GROQ_TEXT_MODEL = process.env.GROQ_TEXT_MODEL || "llama-3.3-70b-versatile";
+const GROQ_TEXT_MODEL = process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b";
 const GROQ_VISION_MODEL =
-  process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
+  process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
 
 export const config = {
   maxDuration: 30,
@@ -195,7 +195,7 @@ export default async function handler(req, res) {
             body: JSON.stringify({
               model: hasImage ? GROQ_VISION_MODEL : GROQ_TEXT_MODEL,
               messages: groqMessages,
-              max_tokens: 700,
+              max_tokens: 1500,
               temperature: 0.3,
             }),
           });
