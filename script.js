@@ -44,6 +44,175 @@ let webcamStream = null;
 let isBusy = false;
 let chatHistory = [];
 
+/* ===== سجل المحادثات (محفوظ على جهاز الطالب فقط) ===== */
+const CHATS_KEY = "fhmha_ai_chats";
+const MAX_CHATS = 30;
+const MAX_MSGS = 60;
+const historyList = document.getElementById("history-list");
+const newChatBtn = document.getElementById("new-chat-btn");
+const clearAllBtn = document.getElementById("clear-all-btn");
+const menuBtn = document.getElementById("menu-btn");
+const sideOverlay = document.getElementById("side-overlay");
+const sidebar = document.getElementById("sidebar");
+let chats = loadChats();
+let current = null;
+
+function loadChats() {
+  try {
+    const raw = localStorage.getItem(CHATS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistChats() {
+  chats = chats.slice(0, MAX_CHATS);
+  for (let i = 0; i < 6; i++) {
+    try {
+      localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
+      return;
+    } catch {
+      // التخزين ممتلئ: احذف أقدم محادثة وحاول مرة أخرى
+      if (chats.length <= 1) break;
+      chats.pop();
+    }
+  }
+}
+
+function makeThumb(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(null);
+    img.onload = () => {
+      const max = 160;
+      const r = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * r);
+      c.height = Math.round(img.height * r);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", 0.6));
+    };
+    img.src = dataUrl;
+  });
+}
+
+function relTime(ts) {
+  const d = Math.floor((Date.now() - ts) / 60000);
+  if (d < 1) return "الآن";
+  if (d < 60) return `منذ ${d} د`;
+  const h = Math.floor(d / 60);
+  if (h < 24) return `منذ ${h} س`;
+  return `منذ ${Math.floor(h / 24)} يوم`;
+}
+
+function renderHistoryList() {
+  if (!historyList) return;
+  historyList.innerHTML = "";
+  if (chats.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "hist-empty";
+    empty.textContent = "لسه مفيش محادثات محفوظة";
+    historyList.appendChild(empty);
+    return;
+  }
+  chats.forEach((c) => {
+    const item = document.createElement("div");
+    item.className = "hist-item" + (current && current.id === c.id ? " active" : "");
+    const title = document.createElement("button");
+    title.type = "button";
+    title.className = "hist-title";
+    title.textContent = c.title;
+    const time = document.createElement("small");
+    time.textContent = relTime(c.ts);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "hist-del";
+    del.title = "حذف المحادثة";
+    del.textContent = "×";
+    title.addEventListener("click", () => {
+      openChat(c.id);
+      closeSidebar();
+    });
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      chats = chats.filter((x) => x.id !== c.id);
+      persistChats();
+      if (current && current.id === c.id) startNewChat();
+      else renderHistoryList();
+    });
+    item.append(title, time, del);
+    historyList.appendChild(item);
+  });
+}
+
+function welcomeHtml(title) {
+  chatArea.innerHTML = "";
+  const card = document.createElement("div");
+  card.className = "welcome-card";
+  const h = document.createElement("h2");
+  h.textContent = title;
+  const p = document.createElement("p");
+  p.append("اكتب سؤالك أو اضغط على ");
+  const st = document.createElement("strong");
+  st.textContent = "+";
+  p.append(st, " لتصوير مسألة أو رفع صورة وحلها خطوة بخطوة.");
+  card.append(h, p);
+  chatArea.appendChild(card);
+}
+
+function startNewChat() {
+  current = null;
+  chatHistory = [];
+  clearSelectedImage();
+  welcomeHtml("محادثة جديدة في «فهمها» 👋");
+  addSuggestions();
+  renderHistoryList();
+}
+
+function openChat(id) {
+  const c = chats.find((x) => x.id === id);
+  if (!c) return;
+  current = c;
+  chatHistory = c.messages.filter((m) => m.text).map((m) => ({ role: m.role, text: m.text }));
+  chatArea.innerHTML = "";
+  c.messages.forEach((m, i) => {
+    const row = appendMessage(m.text, m.role === "user" ? "user" : "bot", m.thumb || null);
+    if (m.role !== "user" && i === c.messages.length - 1) addAnswerActions(row);
+  });
+  chatArea.scrollTop = chatArea.scrollHeight;
+  renderHistoryList();
+}
+
+function saveTurn(userText, userThumb, answer) {
+  if (!current) {
+    current = { id: "c" + Date.now(), title: userText.slice(0, 40) || "سؤال بصورة", ts: Date.now(), messages: [] };
+    chats.unshift(current);
+  }
+  current.ts = Date.now();
+  current.messages.push({ role: "user", text: userText, thumb: userThumb || undefined });
+  current.messages.push({ role: "model", text: answer });
+  current.messages = current.messages.slice(-MAX_MSGS);
+  chats = [current, ...chats.filter((x) => x.id !== current.id)];
+  persistChats();
+  renderHistoryList();
+}
+
+/* القائمة الجانبية في الموبايل */
+function openSidebar() { sidebar && sidebar.classList.add("open"); sideOverlay && sideOverlay.classList.remove("hidden"); }
+function closeSidebar() { sidebar && sidebar.classList.remove("open"); sideOverlay && sideOverlay.classList.add("hidden"); }
+menuBtn && menuBtn.addEventListener("click", openSidebar);
+sideOverlay && sideOverlay.addEventListener("click", closeSidebar);
+newChatBtn && newChatBtn.addEventListener("click", () => { startNewChat(); closeSidebar(); });
+clearAllBtn && clearAllBtn.addEventListener("click", () => {
+  if (!chats.length) return;
+  if (!confirm("مسح كل المحادثات المحفوظة من هذا الجهاز؟")) return;
+  chats = [];
+  try { localStorage.removeItem(CHATS_KEY); } catch {}
+  startNewChat();
+});
+
 function loadSavedUser() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -317,9 +486,60 @@ capturePhotoBtn.addEventListener("click", () => {
 closeWebcamBtn.addEventListener("click", stopWebcam);
 removeImageBtn.addEventListener("click", clearSelectedImage);
 
+/* تنسيق آمن للرد: خطوات مرقمة ونقاط وخط عريض (بدون innerHTML) */
+function addInline(parent, text) {
+  text.split(/(\*\*[^*]+\*\*)/g).forEach((part) => {
+    if (!part) return;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      const b = document.createElement("strong");
+      b.textContent = part.slice(2, -2);
+      parent.appendChild(b);
+    } else {
+      parent.appendChild(document.createTextNode(part.replace(/\*\*/g, "")));
+    }
+  });
+}
+
+function renderRichText(container, text) {
+  text.split("\n").forEach((line) => {
+    const t = line.trim();
+    if (!t) return;
+    const m = t.match(/^(\d+)[.)\-]\s+(.*)$/) || t.match(/^[-*•]\s+(.*)$/);
+    const el = document.createElement("div");
+    if (m && m.length === 3) {
+      el.className = "step";
+      const n = document.createElement("span");
+      n.className = "num";
+      n.textContent = m[1];
+      const body = document.createElement("span");
+      addInline(body, m[2]);
+      el.append(n, body);
+    } else if (m) {
+      el.className = "step";
+      const n = document.createElement("span");
+      n.className = "num dot";
+      n.textContent = "•";
+      const body = document.createElement("span");
+      addInline(body, m[1]);
+      el.append(n, body);
+    } else {
+      el.className = "line";
+      addInline(el, t);
+    }
+    container.appendChild(el);
+  });
+}
+
 function appendMessage(text, role, imageDataUrl = null) {
   const row = document.createElement("div");
   row.className = `msg-row ${role}`;
+
+  if (role === "bot") {
+    const av = document.createElement("div");
+    av.className = "avatar";
+    av.textContent = "ف";
+    row.appendChild(av);
+  }
 
   const bubble = document.createElement("div");
   bubble.className = "msg-bubble";
@@ -334,7 +554,9 @@ function appendMessage(text, role, imageDataUrl = null) {
 
   if (text) {
     const textEl = document.createElement("div");
-    textEl.textContent = text;
+    textEl.className = "msg-text";
+    if (role === "bot") renderRichText(textEl, text);
+    else textEl.textContent = text;
     bubble.appendChild(textEl);
   }
 
@@ -342,6 +564,47 @@ function appendMessage(text, role, imageDataUrl = null) {
   chatArea.appendChild(row);
   chatArea.scrollTop = chatArea.scrollHeight;
   return row;
+}
+
+function appendTyping() {
+  const row = document.createElement("div");
+  row.className = "msg-row bot";
+  const av = document.createElement("div");
+  av.className = "avatar";
+  av.textContent = "ف";
+  const bubble = document.createElement("div");
+  bubble.className = "msg-bubble";
+  bubble.innerHTML = '<div class="typing"><i></i><i></i><i></i></div>';
+  row.append(av, bubble);
+  chatArea.appendChild(row);
+  chatArea.scrollTop = chatArea.scrollHeight;
+  return row;
+}
+
+/* أزرار تحت آخر إجابة: اختبار + شرح بطريقة تانية */
+function addAnswerActions(row) {
+  chatArea.querySelectorAll(".answer-actions").forEach((n) => n.remove());
+  const bubble = row.querySelector(".msg-bubble");
+  if (!bubble) return;
+  const box = document.createElement("div");
+  box.className = "answer-actions";
+  const mk = (label, q) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "act-btn";
+    b.textContent = label;
+    b.addEventListener("click", () => {
+      const payload = { question: q, imageObj: null };
+      if (!currentUser) { openAuthModal(payload); return; }
+      runQuestion(payload);
+    });
+    return b;
+  };
+  box.append(
+    mk("📝 اعملي اختبار على الموضوع ده", "اعمل لي اختبارًا قصيرًا من 3 أسئلة على نفس الموضوع الذي شرحته، ثم اكتب الإجابات الصحيحة في النهاية."),
+    mk("🔁 اشرحها بطريقة تانية", "اشرح لي نفس النقطة بطريقة مختلفة وأبسط مع مثال جديد.")
+  );
+  bubble.appendChild(box);
 }
 
 function waitOneSecond() {
@@ -376,7 +639,8 @@ async function runQuestion({ question, imageObj }) {
 
   const displayText = question || "حل هذه الصورة من فضلك";
   appendMessage(displayText, "user", imageObj?.dataUrl || null);
-  const thinkingRow = appendMessage("جاري التفكير وتحليل المطلوب...", "bot");
+  chatArea.querySelectorAll(".answer-actions").forEach((n) => n.remove());
+  const thinkingRow = appendTyping();
 
   try {
     const [answer] = await Promise.all([
@@ -384,9 +648,12 @@ async function runQuestion({ question, imageObj }) {
       waitOneSecond()
     ]);
     thinkingRow.remove();
-    appendMessage(answer, "bot");
+    const answerRow = appendMessage(answer, "bot");
+    addAnswerActions(answerRow);
     chatHistory.push({ role: "user", text: displayText });
     chatHistory.push({ role: "model", text: answer });
+    const thumb = imageObj ? await makeThumb(imageObj.dataUrl) : null;
+    saveTurn(displayText, thumb, answer);
   } catch (err) {
     await waitOneSecond();
     thinkingRow.remove();
@@ -444,19 +711,6 @@ questionInput.addEventListener("keydown", (e) => {
   }
 });
 
-document.querySelectorAll(".chip").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const q = btn.getAttribute("data-q");
-    if (!q) return;
-    const payload = { question: q, imageObj: null };
-    if (!currentUser) {
-      openAuthModal(payload);
-      return;
-    }
-    runQuestion(payload);
-  });
-});
-
 loginHeaderBtn.addEventListener("click", () => openAuthModal(null));
 
 guestLoginBtn.addEventListener("click", () => {
@@ -474,16 +728,36 @@ logoutBtn.addEventListener("click", () => {
   clearUser();
 });
 
-clearChatBtn.addEventListener("click", () => {
-  chatHistory = [];
-  clearSelectedImage();
-  chatArea.innerHTML = `
-    <div class="welcome-card">
-      <h2>محادثة جديدة في «فهمها» 👋</h2>
-      <p>اكتب سؤالك أو اضغط على <strong>+</strong> لتصوير مسألة أو رفع صورة وحلها.</p>
-    </div>
-  `;
-});
+clearChatBtn.addEventListener("click", startNewChat);
+
+/* اقتراحات البداية */
+const SUGGESTIONS = [
+  ["الفرق بين % و / في C++", "اشرح لي الفرق بين باقي القسمة % والقسمة العادية في C++ بمثال"],
+  ["تحديد تعامد المتجهات", "إزاي أحسب ضرب متجهين وأعرف إذا كانوا متعامدين؟"],
+  ["إيه هو الـ API ببساطة؟", "اشرح لي فكرة الـ API ببساطة كأني في سنة أولى"]
+];
+function addSuggestions() {
+  const card = chatArea.querySelector(".welcome-card");
+  if (!card) return;
+  const box = document.createElement("div");
+  box.className = "suggestions";
+  SUGGESTIONS.forEach(([label, q]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = label;
+    b.addEventListener("click", () => {
+      const payload = { question: q, imageObj: null };
+      if (!currentUser) { openAuthModal(payload); return; }
+      runQuestion(payload);
+    });
+    box.appendChild(b);
+  });
+  card.appendChild(box);
+}
 
 renderAuthUI();
 initGoogleSignIn();
+renderHistoryList();
+if (chats.length) openChat(chats[0].id);
+else startNewChat();

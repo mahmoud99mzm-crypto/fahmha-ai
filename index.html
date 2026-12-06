@@ -7,17 +7,26 @@
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#6366f1" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
+  <div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <button id="new-chat-btn" class="new-chat-btn" type="button">+ محادثة جديدة</button>
+    <div class="side-title">محادثاتك المحفوظة</div>
+    <div id="history-list" class="history-list"></div>
+    <button id="clear-all-btn" class="clear-all-btn" type="button">🗑 مسح كل السجل</button>
+  </aside>
+  <div id="side-overlay" class="side-overlay hidden"></div>
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <span class="logo-dot"></span>
-        <div>
-          <h1>فهمها <small>fhmha-ai</small></h1>
-        </div>
+        <button id="menu-btn" class="menu-btn" type="button" aria-label="المحادثات">☰</button>
+        <img class="brand-logo" src="/fhmha-logo.png" alt="فهمها" />
+        <h1>فهمها <small>fhmha-ai</small></h1>
       </div>
       <div class="user-bar">
         <button id="install-btn" class="primary-small-btn hidden" type="button">⬇ تنزيل التطبيق</button>
@@ -29,15 +38,7 @@
     </header>
 
     <main id="chat-area" class="chat-area">
-      <div class="welcome-card">
-        <h2>أهلًا بك في «فهمها» 👋</h2>
-        <p>اكتب سؤالك أو اضغط على زر <strong>+</strong> لتصوير مسألة بالكاميرا أو رفع صورة وحلّها خطوة بخطوة.</p>
-        <div class="suggestions">
-          <button type="button" class="chip" data-q="اشرح لي الفرق بين باقي القسمة % والقسمة العادية في C++ بمثال">الفرق بين % و / في C++</button>
-          <button type="button" class="chip" data-q="إزاي أحسب ضرب متجهين وأعرف إذا كانوا متعامدين؟">تحديد تعامد المتجهات</button>
-          <button type="button" class="chip" data-q="اشرح لي فكرة الـ API ببساطة كأني في سنة أولى">إيه هو الـ API ببساطة؟</button>
-        </div>
-      </div>
+      <!-- يتم إنشاء رسالة الترحيب من script.js -->
     </main>
 
     <!-- معاينة الصورة المحددة قبل الإرسال -->
@@ -80,10 +81,11 @@
       <textarea
         id="question-input"
         rows="1"
-        placeholder="اكتب سؤالك هنا أو ارفع صورة مسألة..."
+        placeholder="اكتب سؤالك أو ارفع صورة..."
       ></textarea>
       <button id="send-btn" type="submit" class="send-btn">إرسال</button>
     </form>
+  </div>
   </div>
 
   <!-- نافذة كاميرا الويب للكمبيوتر إذا لم يفتح تطبيق الكاميرا -->
