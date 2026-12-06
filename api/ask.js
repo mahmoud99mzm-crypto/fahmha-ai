@@ -4,11 +4,16 @@ const SYSTEM_PROMPT = `أنت "فهمها" (fhmha-ai)، مساعد دراسي س
 1. ادخل في الشرح مباشرة دون مقدمات أو إطالة.
 2. اشرح في نقاط قصيرة وواضحة مع مثال عملي مختصر عند الحاجة.
 3. إذا وُجدت صورة، اقرأها بدقة واكتب الحل في خطوات سريعة ومباشرة.
-4. اختم الرد بـ: "هل فهمت ولا أعيدها تاني؟"`;
+4. اختم الرد بـ: "هل فهمت ولا أعيدها تاني؟"
+5. إذا سألك أي شخص من طورك أو صنعك أو برمجك أو مين مطورك، أجب: "المهندس محمود أحمد".`;
 
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-const GEMINI_TIMEOUT_MS = 8000;
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite";
+const GEMINI_TIMEOUT_MS = 9000;
 const GROQ_TIMEOUT_MS = 12000;
+// Vercel kills the function at maxDuration (30s). Stop everything before that
+// so the user gets a clear JSON error instead of a raw 504.
+const TOTAL_BUDGET_MS = 25000;
 // Groq model names can change; override them from Vercel env vars if needed.
 const GROQ_TEXT_MODEL = process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b";
 const GROQ_VISION_MODEL =
@@ -81,19 +86,32 @@ export default async function handler(req, res) {
       parts: userParts,
     });
 
+    const startedAt = Date.now();
+    const remaining = () => TOTAL_BUDGET_MS - (Date.now() - startedAt);
     let lastStatus = 503;
     let lastError = "حدث خطأ أثناء الاتصال بـ Gemini API.";
     let sawOverload = false;
 
     const OVERLOAD_RE = /high demand|overloaded|try again|unavailable/i;
 
-    for (let k = 0; k < apiKeys.length; k++) {
-      const apiKey = apiKeys[k].trim();
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${PRIMARY_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const geminiModels = [PRIMARY_MODEL];
+    if (FALLBACK_MODEL && FALLBACK_MODEL !== PRIMARY_MODEL) geminiModels.push(FALLBACK_MODEL);
 
-      for (let attempt = 0; attempt < 2; attempt++) {
+    // order: model 1 on key 1, model 1 on key 2, then the fallback model on key 1
+    const combos = [];
+    for (const m of geminiModels) for (const k of apiKeys) combos.push({ m, k });
+
+    for (const combo of combos) {
+      if (remaining() < 3000) break;
+      const apiKey = combo.k.trim();
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${combo.m}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      for (let attempt = 0; attempt < 1; attempt++) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+        const timeoutId = setTimeout(
+          () => controller.abort(),
+          Math.max(2000, Math.min(GEMINI_TIMEOUT_MS, remaining() - 8000))
+        );
 
         let response;
         try {
@@ -143,14 +161,9 @@ export default async function handler(req, res) {
           response.status === 429 ||
           OVERLOAD_RE.test(lastError);
 
-        if (!isOverload) {
-          return res.status(lastStatus).json({ error: lastError });
-        }
-
-        sawOverload = true;
-        if (attempt === 0) {
-          await sleep(300);
-        }
+        // any failure (bad model name, bad key, overload) moves on to the next option
+        if (isOverload) sawOverload = true;
+        console.error("Gemini error:", combo.m, response.status, lastError);
       }
     }
 
@@ -182,7 +195,10 @@ export default async function handler(req, res) {
         groqMessages.push({ role: "user", content: userContent });
 
         const gController = new AbortController();
-        const gTimeout = setTimeout(() => gController.abort(), GROQ_TIMEOUT_MS);
+        const gTimeout = setTimeout(
+          () => gController.abort(),
+          Math.max(3000, Math.min(GROQ_TIMEOUT_MS, remaining() - 500))
+        );
         let gRes;
         try {
           gRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
