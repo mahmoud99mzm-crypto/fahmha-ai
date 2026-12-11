@@ -448,6 +448,7 @@ galleryInput.addEventListener("change", (e) => {
     }
   } else {
     cameraInput.click();
+  }
 });
 
 cameraInput.addEventListener("change", (e) => {
