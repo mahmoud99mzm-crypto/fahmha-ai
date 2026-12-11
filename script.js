@@ -430,7 +430,7 @@ galleryInput.addEventListener("change", (e) => {
   cameraOptionBtn.addEventListener("click", async () => {
   attachMenu.classList.add("hidden");
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if (isMobile) {
+  if (false) {
     cameraInput.click();
     return;
   }
