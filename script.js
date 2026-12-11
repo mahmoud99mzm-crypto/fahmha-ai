@@ -426,7 +426,8 @@ galleryInput.addEventListener("change", (e) => {
 });
 
 /* تصوير بالكاميرا (موبايل أو كاميرا ويب للكمبيوتر) */
-cameraOptionBtn.addEventListener("click", async () => {
+
+  cameraOptionBtn.addEventListener("click", async () => {
   attachMenu.classList.add("hidden");
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   if (isMobile) {
@@ -447,7 +448,6 @@ cameraOptionBtn.addEventListener("click", async () => {
     }
   } else {
     cameraInput.click();
-  }
 });
 
 cameraInput.addEventListener("change", (e) => {
