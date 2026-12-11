@@ -629,7 +629,7 @@ async function fetchAnswerFromServer(question, imageObj) {
   if (!data.answer) {
     throw new Error("لم يرجع الخادم نص الإجابة");
   }
-  return String(data.answer).replace(/\${1,2}/g,"").replace(/\\[()[\]]/g,"").replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,"($1)/($2)").replace(/\\sqrt\s*\{([^{}]*)\}/g,"√($1)").replace(/\\times/g,"×").replace(/\\div/g,"÷").replace(/\*\*/g,"").replace(/^#{1,6}\s*/gm,"");
+ return String(data.answer).replace(/\${1,2}/g,"").replace(/\\\(|\\\)|\\\[|\\\]/g,"").replace(/\\int/g,"∫").replace(/\\cdot/g,"·").replace(/\\times/g,"×").replace(/\\div/g,"÷").replace(/\\pm/g,"±").replace(/\\implies|\\Rightarrow/g,"⇒").replace(/\\left|\\right/g,"").replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,"($1)/($2)").replace(/\\sqrt\s*\{([^{}]*)\}/g,"√($1)").replace(/\\(sinh|cosh|tanh|sin|cos|tan|log|ln|exp|max|min|lim)/g,"$1").replace(/\\[a-zA-Z]+/g,"").replace(/\\/g,"").replace(/\*\*/g,"").replace(/^#{1,6}\s*/gm,"");
 }
 
 async function runQuestion({ question, imageObj }) {
