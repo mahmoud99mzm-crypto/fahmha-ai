@@ -629,7 +629,7 @@ async function fetchAnswerFromServer(question, imageObj) {
   if (!data.answer) {
     throw new Error("لم يرجع الخادم نص الإجابة");
   }
-  return data.answer;
+  return String(data.answer).replace(/\${1,2}/g,"").replace(/\\[()[\]]/g,"").replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,"($1)/($2)").replace(/\\sqrt\s*\{([^{}]*)\}/g,"√($1)").replace(/\\times/g,"×").replace(/\\div/g,"÷").replace(/\*\*/g,"").replace(/^#{1,6}\s*/gm,"");
 }
 
 async function runQuestion({ question, imageObj }) {
