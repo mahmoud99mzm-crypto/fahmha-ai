@@ -151,6 +151,13 @@ export default async function handler(req, res) {
           let answer =
             data?.candidates?.[0]?.content?.parts?.[0]?.text ||
             "لم أتمكن من استخراج إجابة الآن.";
+             const meta = data?.candidates?.[0]?.groundingMetadata;
+          const links = (meta?.groundingChunks || [])
+            .map((c) => ({ title: c?.web?.title || "", uri: c?.web?.uri || "" }))
+            .filter((x) => x.uri)
+            .slice(0, 3);
+          if (links.length) answer = `${answer.trim()}\n\nالمصادر:\n${links.map((x) => "- " + (x.title ? x.title + ": " : "") + x.uri).join("\n")}`;
+
 
           if (!answer.includes("هل فهمت ولا أعيدها تاني")) {
             answer = `${answer.trim()}\n\nهل فهمت ولا أعيدها تاني؟`;
