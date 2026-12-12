@@ -489,12 +489,21 @@ removeImageBtn.addEventListener("click", clearSelectedImage);
 
 /* تنسيق آمن للرد: خطوات مرقمة ونقاط وخط عريض (بدون innerHTML) */
 function addInline(parent, text) {
-  text.split(/(\*\*[^*]+\*\*)/g).forEach((part) => {
+  text.split(/(\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/g).forEach((part) => {
     if (!part) return;
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       const b = document.createElement("strong");
       b.textContent = part.slice(2, -2);
       parent.appendChild(b);
+    } else if (/^https?:\/\//.test(part)) {
+      const a = document.createElement("a");
+      a.href = part;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = part;
+      a.style.color = "#8ab4ff";
+      a.style.wordBreak = "break-all";
+      parent.appendChild(a);
     } else {
       parent.appendChild(document.createTextNode(part.replace(/\*\*/g, "")));
     }
