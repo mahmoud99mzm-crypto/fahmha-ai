@@ -1,4 +1,4 @@
-const CACHE = "fhmha-v2";
+const CACHE = "Daheeh-v2";
 const ASSETS = ["/", "/style.css", "/script.js", "/manifest.json", "/icons/icon-192.png"];
 self.addEventListener("install", (e) => {
   // add files one by one so a single missing file does not break the install
