@@ -174,8 +174,8 @@ export default async function handler(req, res) {
           if (links.length) answer = `${answer.trim()}\n\nالمصادر:\n${links.map((x) => "- " + (x.title ? x.title + ": " : "") + x.uri).join("\n")}`;
 
 
-          if (!answer.includes("هل فهمت ولا أعيدها تاني")) {
-            answer = `${answer.trim()}\n\nهل فهمت ولا أعيدها تاني؟`;
+          if (!answer.includes("")) {
+            answer = `${answer.trim()}\n\n`;
           }
 
           return res.status(200).json({ answer });
