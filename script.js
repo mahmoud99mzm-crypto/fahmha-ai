@@ -166,7 +166,7 @@ function startNewChat() {
   current = null;
   chatHistory = [];
   clearSelectedImage();
-  welcomeHtml("👋<Daheeh-ai> محادثة جديدة في  👋");
+  welcomeHtml(" محادثة جديدة في <Daheeh-ai> 👋");
   addSuggestions();
   renderHistoryList();
 }
