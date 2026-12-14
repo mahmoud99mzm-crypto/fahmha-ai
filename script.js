@@ -668,7 +668,7 @@ async function runQuestion({ question, imageObj }) {
     await waitOneSecond();
     thinkingRow.remove();
     appendMessage(
-      `حدثت مشكلة أثناء جلب الإجابة: ${err.message}\n\nهل فهمت ولا أعيدها تاني؟`,
+      `حدثت مشكلة أثناء جلب الإجابة: ${err.message}\n\n`,
       "bot"
     );
   } finally {
