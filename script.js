@@ -581,7 +581,7 @@ function appendTyping() {
   row.className = "msg-row bot";
   const av = document.createElement("div");
   av.className = "avatar";
-  av.textContent = "ف";
+  av.textContent = "د";
   const bubble = document.createElement("div");
   bubble.className = "msg-bubble";
   bubble.innerHTML = '<div class="typing"><i></i><i></i><i></i></div>';
