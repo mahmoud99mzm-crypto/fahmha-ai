@@ -166,7 +166,7 @@ function startNewChat() {
   current = null;
   chatHistory = [];
   clearSelectedImage();
-  welcomeHtml("محادثة جديدة في «فهمها» 👋");
+  welcomeHtml("fhmha-ai»محادثة جديدة في » 👋");
   addSuggestions();
   renderHistoryList();
 }
