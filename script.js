@@ -36,7 +36,7 @@ const loginHeaderBtn = document.getElementById("login-header-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const clearChatBtn = document.getElementById("clear-chat-btn");
 
-const STORAGE_KEY = "fhmha_ai_user";
+const STORAGE_KEY = "Daheeh_ai_user";
 let currentUser = loadSavedUser();
 let pendingPayload = null;
 let selectedImage = null; 
@@ -45,7 +45,7 @@ let isBusy = false;
 let chatHistory = [];
 
 /* ===== سجل المحادثات (محفوظ على جهاز الطالب فقط) ===== */
-const CHATS_KEY = "fhmha_ai_chats";
+const CHATS_KEY = "Daheeh_ai_chats";
 const MAX_CHATS = 30;
 const MAX_MSGS = 60;
 const historyList = document.getElementById("history-list");
