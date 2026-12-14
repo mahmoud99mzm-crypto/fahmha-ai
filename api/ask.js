@@ -250,8 +250,8 @@ export default async function handler(req, res) {
         if (gRes.ok) {
           let answer = gData?.choices?.[0]?.message?.content || "";
           if (answer) {
-            if (!answer.includes("هل فهمت ولا أعيدها تاني")) {
-              answer = `${answer.trim()}\n\nهل فهمت ولا أعيدها تاني؟`;
+            if (!answer.includes("")) {
+              answer = `${answer.trim()}\n\n`;
             }
             return res.status(200).json({ answer });
           }
