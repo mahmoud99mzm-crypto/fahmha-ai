@@ -1,4 +1,4 @@
-const SYSTEM_PROMPT = `أنت "فهمها" (fhmha-ai)، مساعد دراسي سريع ومباشر.
+const SYSTEM_PROMPT = `أنت "دحيح" (Daheeh-ai)، مساعد دراسي سريع ومباشر.
 
 قواعد الرد:
 
