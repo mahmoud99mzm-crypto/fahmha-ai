@@ -1,0 +1,472 @@
+/* Duhha — floating robot button + small chat panel. One file, no libraries. */
+(function () {
+  if (window.__fhmhaReady) return;
+  window.__fhmhaReady = true;
+
+  var API = "/api/fhmha";
+  // Duhha photo. Same picture is the logo on his Duhha site, so try that first,
+  // then the same file next to index.html, then fhmha.*, then the drawn robot.
+  var FACES = [
+    "https://mahmoud-ai-three.vercel.app/fhmha-logo.png",
+    "/quize/fhmha-logo.png",
+    "/quize/fhmha-logo.jpg",
+    "/quize/fhmha-logo.jpeg",
+    "/quize/fhmha-logo.webp",
+    "/quize/fhmha.png",
+    "/quize/fhmha.jpg",
+    "/quize/fhmha.jpeg",
+    "/quize/fhmha.webp",
+  ];
+
+  var ROBOT =
+    '<svg viewBox="0 0 64 64" aria-hidden="true">' +
+    '<rect x="10" y="12" width="44" height="42" rx="14" fill="none" stroke="#fff" stroke-width="4"/>' +
+    '<rect x="3" y="26" width="5" height="14" rx="2.5" fill="#fff"/>' +
+    '<rect x="56" y="26" width="5" height="14" rx="2.5" fill="#fff"/>' +
+    '<circle cx="24" cy="30" r="4.5" fill="#fff"/>' +
+    '<circle cx="40" cy="30" r="4.5" fill="#fff"/>' +
+    '<rect x="24" y="42" width="16" height="4" rx="2" fill="#fff" opacity=".8"/>' +
+    "</svg>";
+
+  var css = `
+#dh-wrap{position:fixed;left:8px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:99990;display:flex;flex-direction:column;align-items:center;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;will-change:left,top}
+#dh-btn{width:58px;height:58px;padding:0;border:0;border-radius:50%;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#8b5cf6,#6366f1 55%,#22d3ee);box-shadow:0 10px 26px rgba(99,102,241,.45);transition:transform .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent;touch-action:none}
+#dh-btn:hover{transform:translateY(-2px)}
+#dh-btn:active{transform:scale(.96)}
+#dh-btn svg{width:32px;height:32px;display:block}
+.dh-face{width:100%;height:100%;object-fit:cover;object-position:50% 40%;border-radius:50%;display:block;transform:scale(2.4);transform-origin:50% 12%}
+#dh-label{font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1;padding:5px 9px;border-radius:999px;background:#123c35;color:#fff;box-shadow:0 4px 12px rgba(18,60,53,.28);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
+#dh-btn[aria-expanded="true"]{box-shadow:0 0 0 3px rgba(139,92,246,.3),0 10px 26px rgba(99,102,241,.45)}
+#dh-panel{position:fixed;left:12px;bottom:calc(108px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 24px));max-height:min(72vh,560px);z-index:99991;display:none;flex-direction:column;background:#fff;border:1px solid #e1ebe8;border-radius:18px;box-shadow:0 18px 50px rgba(18,60,53,.28);overflow:hidden;direction:rtl;text-align:right;font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif}
+#dh-panel.dh-open{display:flex}
+.dh-head{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(135deg,#123c35,#0f766e);color:#fff}
+.dh-av{width:34px;height:34px;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#8b5cf6,#6366f1 55%,#22d3ee);display:flex;align-items:center;justify-content:center;flex:none}
+.dh-av svg{width:22px;height:22px;display:block}
+.dh-t b{font-size:.98rem;font-weight:800;display:block;line-height:1.25}
+.dh-t small{font-size:.72rem;opacity:.85;display:block}
+.dh-x{margin-inline-start:auto;background:rgba(255,255,255,.16);border:0;color:#fff;width:30px;height:30px;border-radius:9px;font-size:20px;line-height:1;cursor:pointer;flex:none;font-family:inherit}
+.dh-body{flex:1;overflow-y:auto;padding:12px;background:#f7fbfa;display:flex;flex-direction:column;gap:8px;min-height:130px;-webkit-overflow-scrolling:touch}
+.dh-msg{max-width:86%;padding:8px 12px;border-radius:14px;font-size:.9rem;line-height:1.7;white-space:pre-wrap;overflow-wrap:break-word}
+.dh-me{align-self:flex-end;background:#0f766e;color:#fff;border-bottom-left-radius:5px}
+.dh-bot{align-self:flex-start;background:#fff;color:#14302b;border:1px solid #e1ebe8;border-bottom-right-radius:5px}
+.dh-bot.dh-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+.dh-typing{display:inline-flex;gap:4px;align-items:center;padding:2px 0}
+.dh-typing i{width:6px;height:6px;border-radius:50%;background:#0f766e;opacity:.35;animation:dhDot 1s infinite}
+.dh-typing i:nth-child(2){animation-delay:.15s}
+.dh-typing i:nth-child(3){animation-delay:.3s}
+@keyframes dhDot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:.9;transform:translateY(-2px)}}
+.dh-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px;background:#f7fbfa}
+.dh-chip{background:#fff;border:1px solid #d7e7e3;color:#0f766e;border-radius:999px;padding:4px 10px;font-family:inherit;font-size:.78rem;cursor:pointer}
+.dh-chip:active{background:#e6f4f1}
+.dh-foot{display:flex;gap:8px;padding:10px;border-top:1px solid #e1ebe8;background:#fff;margin:0}
+.dh-in{flex:1;min-width:0;border:1.5px solid #e1ebe8;border-radius:12px;padding:8px 10px;font-family:inherit;font-size:.9rem;background:#fff;color:#14302b}
+.dh-in:focus{outline:none;border-color:#14b8a6;box-shadow:0 0 0 3px rgba(20,184,166,.15)}
+.dh-send{border:0;border-radius:12px;padding:0 14px;background:#0f766e;color:#fff;font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer}
+.dh-send:disabled{opacity:.5;cursor:wait}
+@media (max-width:420px){#dh-panel{left:8px;width:calc(100vw - 16px);max-height:70vh;max-height:70dvh}}
+@media (max-width:299px){#dh-label{display:none}#dh-panel{bottom:calc(88px + env(safe-area-inset-bottom))}}
+`;
+
+  var style = document.createElement("style");
+  style.id = "dh-style";
+  style.appendChild(document.createTextNode(css));
+  document.head.appendChild(style);
+
+  var btn = document.createElement("button");
+  btn.id = "dh-btn";
+  btn.type = "button";
+  btn.setAttribute("aria-label", "افتح شات فهمها");
+  btn.setAttribute("aria-expanded", "false");
+  var faceSlots = [];
+  var faceSrc;
+
+  function paintFaces() {
+    for (var i = 0; i < faceSlots.length; i++) {
+      var el = faceSlots[i];
+      el.innerHTML = "";
+      if (faceSrc) {
+        var img = document.createElement("img");
+        img.className = "dh-face";
+        img.alt = "";
+        img.decoding = "async";
+        img.src = faceSrc;
+        el.appendChild(img);
+      } else {
+        el.innerHTML = ROBOT;
+      }
+    }
+  }
+
+  function findFace() {
+    var list = FACES.slice();
+    (function next() {
+      if (!list.length) {
+        faceSrc = null;
+        paintFaces();
+        return;
+      }
+      var url = list.shift();
+      var probe = new Image();
+      probe.onload = function () {
+        faceSrc = url;
+        paintFaces();
+      };
+      probe.onerror = next;
+      probe.src = url;
+    })();
+  }
+
+  faceSlots.push(btn);
+  btn.innerHTML = ROBOT;
+
+  var panel = document.createElement("div");
+  panel.id = "dh-panel";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "فهمها مساعد المذاكرة");
+  panel.innerHTML =
+    '<div class="dh-head">' +
+    '<span class="dh-av"></span>' +
+    '<span class="dh-t"><b>فهمها</b><small>اسألني في أي حاجة في المنهج</small></span>' +
+    '<button type="button" class="dh-x" aria-label="اقفل الشات">&times;</button>' +
+    "</div>" +
+    '<div class="dh-body" id="dh-body"></div>' +
+    '<div class="dh-chips" id="dh-chips"></div>' +
+    '<form class="dh-foot" id="dh-form">' +
+    '<input class="dh-in" id="dh-in" type="text" placeholder="اكتب سؤالك هنا..." autocomplete="off" enterkeyhint="send" aria-label="سؤالك">' +
+    '<button class="dh-send" id="dh-send" type="submit">إرسال</button>' +
+    "</form>";
+
+  var wrap = document.createElement("div");
+  wrap.id = "dh-wrap";
+
+  var label = document.createElement("span");
+  label.id = "dh-label";
+  label.textContent = "اسأل فهمها عن منهجك";
+  label.addEventListener("click", function () {
+    if (suppressClick) return;
+    btn.click();
+  });
+
+  wrap.appendChild(btn);
+  wrap.appendChild(label);
+  document.body.appendChild(wrap);
+
+  // ---------- مكان الزر: يسحبه في أي حتة، ويفضل مكانه بعد كده ----------
+  var POS_KEY = "fhmha.pos";
+  var MARGIN = 8;
+  var pos = { x: 0, y: 1 }; // افتراضي: تحت على الشمال
+  var suppressClick = false;
+
+  function loadPos() {
+    try {
+      var raw = localStorage.getItem(POS_KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      if (p && typeof p.x === "number" && typeof p.y === "number") return p;
+    } catch (e) {}
+    return null;
+  }
+
+  function savePos() {
+    try {
+      localStorage.setItem(POS_KEY, JSON.stringify(pos));
+    } catch (e) {}
+  }
+
+  function bounds() {
+    var w = wrap.offsetWidth || 58;
+    var h = wrap.offsetHeight || 84;
+    return {
+      minX: MARGIN,
+      minY: MARGIN,
+      maxX: Math.max(MARGIN, window.innerWidth - w - MARGIN),
+      maxY: Math.max(MARGIN, window.innerHeight - h - MARGIN),
+    };
+  }
+
+  function paintPos() {
+    var b = bounds();
+    var x = b.minX + pos.x * (b.maxX - b.minX);
+    var y = b.minY + pos.y * (b.maxY - b.minY);
+    x = Math.min(Math.max(x, b.minX), b.maxX);
+    y = Math.min(Math.max(y, b.minY), b.maxY);
+    wrap.style.left = x + "px";
+    wrap.style.top = y + "px";
+    wrap.style.right = "auto";
+    wrap.style.bottom = "auto";
+  }
+
+  function storePixels(x, y) {
+    var b = bounds();
+    var nx = (x - b.minX) / Math.max(1, b.maxX - b.minX);
+    var ny = (y - b.minY) / Math.max(1, b.maxY - b.minY);
+    pos = { x: Math.min(1, Math.max(0, nx)), y: Math.min(1, Math.max(0, ny)) };
+    paintPos();
+  }
+
+  function placePanel() {
+    if (!panel.classList.contains("dh-open")) return;
+    var r = wrap.getBoundingClientRect();
+    var pw = panel.offsetWidth;
+    var ph = panel.offsetHeight;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var left = r.left + r.width / 2 - pw / 2;
+    if (left + pw > vw - MARGIN) left = vw - pw - MARGIN;
+    if (left < MARGIN) left = MARGIN;
+    var top = r.top - ph - 10;
+    if (top < MARGIN) top = r.bottom + 10;
+    if (top + ph > vh - MARGIN) top = Math.max(MARGIN, vh - ph - MARGIN);
+    panel.style.left = left + "px";
+    panel.style.top = top + "px";
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+  }
+
+  var savedPos = loadPos();
+  if (savedPos) pos = savedPos;
+  paintPos();
+
+  // سحب بإصبع أو بماوس. حركة صغيرة = دوسة عادية تفتح الشات.
+  var drag = null;
+  var holdTimer = null;
+
+  function cancelHold() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  }
+
+  function resetPos() {
+    pos = { x: 0, y: 1 };
+    savePos();
+    paintPos();
+    placePanel();
+    label.textContent = "رجعت لمكانها";
+    setTimeout(function () {
+      label.textContent = "اسأل فهمها عن منهجك";
+    }, 1400);
+  }
+
+  wrap.addEventListener("pointerdown", function (e) {
+    if (e.button != null && e.button !== 0) return;
+    var r = wrap.getBoundingClientRect();
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+    try {
+      wrap.setPointerCapture(e.pointerId);
+    } catch (err) {}
+    cancelHold();
+    holdTimer = setTimeout(function () {
+      holdTimer = null;
+      if (drag && !drag.moved) {
+        drag = null;
+        suppressClick = true;
+        resetPos();
+        setTimeout(function () {
+          suppressClick = false;
+        }, 400);
+      }
+    }, 700);
+  });
+
+  wrap.addEventListener(
+    "pointermove",
+    function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.sx;
+      var dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        cancelHold();
+      }
+      if (e.cancelable) e.preventDefault();
+      var b = bounds();
+      var x = Math.min(Math.max(drag.ox + dx, b.minX), b.maxX);
+      var y = Math.min(Math.max(drag.oy + dy, b.minY), b.maxY);
+      wrap.style.left = x + "px";
+      wrap.style.top = y + "px";
+      wrap.style.right = "auto";
+      wrap.style.bottom = "auto";
+    },
+    { passive: false }
+  );
+
+  function endDrag(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    var moved = drag.moved;
+    drag = null;
+    cancelHold();
+    if (moved) {
+      suppressClick = true;
+      var r = wrap.getBoundingClientRect();
+      storePixels(r.left, r.top);
+      savePos();
+      placePanel();
+      setTimeout(function () {
+        suppressClick = false;
+      }, 350);
+    }
+  }
+
+  wrap.addEventListener("pointerup", endDrag);
+  wrap.addEventListener("pointercancel", endDrag);
+  wrap.addEventListener("contextmenu", function (e) {
+    e.preventDefault();
+  });
+
+  window.addEventListener("resize", function () {
+    paintPos();
+    placePanel();
+  });
+  window.addEventListener("orientationchange", function () {
+    setTimeout(function () {
+      paintPos();
+      placePanel();
+    }, 250);
+  });
+  window.addEventListener("load", function () {
+    paintPos();
+  });
+
+  document.body.appendChild(panel);
+  faceSlots.push(panel.querySelector(".dh-av"));
+  findFace();
+
+  var bodyEl = panel.querySelector("#dh-body");
+  var chipsEl = panel.querySelector("#dh-chips");
+  var formEl = panel.querySelector("#dh-form");
+  var inputEl = panel.querySelector("#dh-in");
+  var sendEl = panel.querySelector("#dh-send");
+  var closeEl = panel.querySelector(".dh-x");
+
+  var history = [];
+  var started = false;
+  var busy = false;
+
+  function scrollDown() {
+    bodyEl.scrollTop = bodyEl.scrollHeight;
+  }
+
+  function bubble(text, who, isErr) {
+    var d = document.createElement("div");
+    d.className = "dh-msg " + (who === "me" ? "dh-me" : "dh-bot") + (isErr ? " dh-err" : "");
+    d.textContent = text;
+    bodyEl.appendChild(d);
+    scrollDown();
+    return d;
+  }
+
+  function typing() {
+    var d = document.createElement("div");
+    d.className = "dh-msg dh-bot";
+    d.innerHTML = '<span class="dh-typing"><i></i><i></i><i></i></span>';
+    bodyEl.appendChild(d);
+    scrollDown();
+    return d;
+  }
+
+  function addChips() {
+    var list = ["اشرحلي درس", "حل مسألة", "امتحنّي سؤال"];
+    chipsEl.innerHTML = "";
+    list.forEach(function (label) {
+      var c = document.createElement("button");
+      c.type = "button";
+      c.className = "dh-chip";
+      c.textContent = label;
+      c.addEventListener("click", function () {
+        send(label);
+      });
+      chipsEl.appendChild(c);
+    });
+  }
+
+  function send(text) {
+    if (busy) return;
+    var q = String(text || "").trim();
+    if (!q) return;
+    bubble(q, "me");
+    chipsEl.innerHTML = "";
+    inputEl.value = "";
+    busy = true;
+    sendEl.disabled = true;
+    var t = typing();
+
+    fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: q,
+        history: history.slice(-8),
+        page: location.pathname
+      })
+    })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          return { ok: r.ok, data: d };
+        });
+      })
+      .then(function (res) {
+        t.remove();
+        if (res.ok && res.data && res.data.answer) {
+          bubble(res.data.answer, "bot");
+          history.push({ role: "user", text: q });
+          history.push({ role: "model", text: res.data.answer });
+          history = history.slice(-8);
+        } else {
+          bubble(
+            (res.data && res.data.error) || "مش قادر أوصل للمساعد دلوقتي. جرّب تاني.",
+            "bot",
+            true
+          );
+        }
+      })
+      .catch(function () {
+        t.remove();
+        bubble("النت واقع عندك؟ جرّب تبعت تاني بعد لحظة.", "bot", true);
+      })
+      .then(function () {
+        busy = false;
+        sendEl.disabled = false;
+        inputEl.focus();
+      });
+  }
+
+  function openPanel() {
+    panel.classList.add("dh-open");
+    placePanel();
+    requestAnimationFrame(placePanel);
+    setTimeout(placePanel, 120);
+    btn.setAttribute("aria-expanded", "true");
+    if (!started) {
+      started = true;
+      bubble("أهلاً، أنا فهمها. اسألني في أي حاجة في المنهج، أو اكتبلي المسألة وأنا أحلها معاك خطوة بخطوة.", "bot");
+      addChips();
+    }
+    setTimeout(function () { inputEl.focus(); }, 120);
+  }
+
+  function closePanel() {
+    panel.classList.remove("dh-open");
+    btn.setAttribute("aria-expanded", "false");
+    btn.focus();
+  }
+
+  btn.addEventListener("click", function () {
+    if (suppressClick) return;
+    if (panel.classList.contains("dh-open")) closePanel();
+    else openPanel();
+  });
+
+  closeEl.addEventListener("click", closePanel);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && panel.classList.contains("dh-open")) closePanel();
+  });
+
+  formEl.addEventListener("submit", function (e) {
+    e.preventDefault();
+    send(inputEl.value);
+  });
+})();
